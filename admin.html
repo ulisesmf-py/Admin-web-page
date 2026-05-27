@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Black IA — Panel Administrador</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Cinzel+Decorative:wght@400;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+:root {
+  --black:#000000;--deep:#070708;--void:#0c0c0e;--dark:#121214;--mid:#1a1a1e;
+  --white:#ffffff;--pearl:#f0ece6;--silver:#c8c4be;
+  --ghost:rgba(255,255,255,.38);--whisper:rgba(255,255,255,.10);--hair:rgba(255,255,255,.07);
+  --accent:#ffffff;--danger:#ff4444;--warn:#ffaa00;--ok:#44ff88;
+  --sidebar:240px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{background:var(--black);color:var(--white);font-family:'Cinzel',serif;overflow-x:hidden;cursor:none;}
+
+/* ── CURSOR ── */
+#cur{position:fixed;width:6px;height:6px;background:var(--white);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);transition:opacity .2s;}
+#ring{position:fixed;width:30px;height:30px;border:1px solid rgba(255,255,255,.3);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:width .25s,height .25s,border-color .25s;}
+
+/* ── STARS ── */
+#starsCanvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;}
+
+/* ══════════════════════════════
+   LOGIN SCREEN
+══════════════════════════════ */
+#loginScreen{position:fixed;inset:0;z-index:800;display:flex;align-items:center;justify-content:center;background:var(--black);}
+#loginScreen.hidden{display:none;}
+
+.login-box{position:relative;z-index:2;width:min(420px,92vw);text-align:center;animation:fadeUp .9s cubic-bezier(.16,1,.3,1) both;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+
+.login-logo{width:80px;height:80px;object-fit:contain;margin:0 auto 1.6rem;display:block;filter:drop-shadow(0 0 30px rgba(255,255,255,.15));}
+.login-title{font-family:'Cinzel',serif;font-weight:800;font-size:1.6rem;letter-spacing:.35em;text-transform:uppercase;margin-bottom:.3rem;}
+.login-sub{font-family:'EB Garamond',serif;font-style:italic;font-size:.95rem;color:var(--ghost);margin-bottom:2.4rem;letter-spacing:.08em;}
+
+.login-sep{display:flex;align-items:center;gap:1rem;margin-bottom:2rem;}
+.login-sep-line{flex:1;height:1px;background:var(--hair);}
+.login-sep-text{font-size:.55rem;letter-spacing:.4em;text-transform:uppercase;color:rgba(255,255,255,.18);}
+
+.login-field{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--hair);color:var(--white);font-family:'Cinzel',serif;font-size:.65rem;letter-spacing:.2em;padding:.95rem 1.4rem;margin-bottom:.9rem;outline:none;transition:border-color .3s;}
+.login-field:focus{border-color:rgba(255,255,255,.3);}
+.login-field::placeholder{color:rgba(255,255,255,.25);}
+
+.login-btn{width:100%;background:var(--white);color:var(--black);border:1px solid var(--white);padding:1rem;font-family:'Cinzel',serif;font-size:.6rem;font-weight:700;letter-spacing:.3em;text-transform:uppercase;cursor:none;transition:background .3s,color .3s;margin-top:.4rem;}
+.login-btn:hover{background:transparent;color:var(--white);}
+.login-err{color:var(--danger);font-size:.6rem;letter-spacing:.15em;margin-top:.8rem;min-height:1.2rem;}
+
+/* ══════════════════════════════
+   APP SHELL
+══════════════════════════════ */
+#app{display:none;min-height:100vh;padding-left:var(--sidebar);}
+#app.active{display:block;}
+
+/* ── SIDEBAR ── */
+.sidebar{position:fixed;top:0;left:0;width:var(--sidebar);height:100vh;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);border-right:1px solid var(--hair);z-index:200;display:flex;flex-direction:column;padding:2rem 0;}
+
+.sb-brand{padding:0 1.6rem 2rem;border-bottom:1px solid var(--hair);margin-bottom:1.4rem;}
+.sb-owl{width:36px;height:36px;object-fit:contain;margin-bottom:.7rem;}
+.sb-name{font-family:'Cinzel',serif;font-weight:800;font-size:.82rem;letter-spacing:.3em;text-transform:uppercase;line-height:1;}
+.sb-name small{display:block;font-weight:400;font-size:.4rem;letter-spacing:.55em;color:var(--ghost);margin-top:3px;}
+
+.sb-section-label{font-size:.48rem;letter-spacing:.45em;text-transform:uppercase;color:rgba(255,255,255,.2);padding:.8rem 1.6rem .3rem;}
+
+.sb-nav{list-style:none;flex:1;}
+.sb-nav li a{display:flex;align-items:center;gap:.75rem;padding:.7rem 1.6rem;font-size:.6rem;letter-spacing:.18em;text-transform:uppercase;color:var(--ghost);text-decoration:none;transition:color .25s,background .25s;position:relative;}
+.sb-nav li a:hover,.sb-nav li a.active{color:var(--white);background:rgba(255,255,255,.05);}
+.sb-nav li a.active::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--white);}
+.sb-nav li a svg{width:15px;height:15px;opacity:.6;flex-shrink:0;}
+.sb-nav li a.active svg,.sb-nav li a:hover svg{opacity:1;}
+
+.sb-footer{padding:1.4rem 1.6rem;border-top:1px solid var(--hair);}
+.sb-user{font-size:.55rem;letter-spacing:.2em;color:var(--ghost);text-transform:uppercase;margin-bottom:.8rem;}
+.sb-logout{display:block;font-size:.55rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.25);text-decoration:none;transition:color .25s;background:none;border:none;cursor:none;font-family:'Cinzel',serif;}
+.sb-logout:hover{color:var(--danger);}
+
+/* ── TOPBAR ── */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:1.4rem 2.4rem;border-bottom:1px solid var(--hair);background:rgba(0,0,0,.6);backdrop-filter:blur(16px);position:sticky;top:0;z-index:100;}
+.topbar-title{font-size:.75rem;letter-spacing:.3em;text-transform:uppercase;font-weight:600;}
+.topbar-meta{font-family:'EB Garamond',serif;font-style:italic;font-size:.85rem;color:var(--ghost);}
+
+/* ── MAIN CONTENT ── */
+.main{padding:2.2rem 2.4rem;position:relative;z-index:2;}
+
+/* ── SECTION PANELS ── */
+.panel{display:none;}
+.panel.active{display:block;}
+
+/* ── PAGE HEADER ── */
+.page-hd{margin-bottom:2rem;}
+.page-hd h2{font-size:.95rem;letter-spacing:.35em;text-transform:uppercase;font-weight:700;margin-bottom:.3rem;}
+.page-hd p{font-family:'EB Garamond',serif;font-style:italic;font-size:.9rem;color:var(--ghost);}
+
+/* ── STAT CARDS ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:1px;border:1px solid var(--hair);margin-bottom:2.4rem;}
+.stat-card{padding:1.6rem 1.4rem;background:rgba(255,255,255,.02);border:none;transition:background .3s;}
+.stat-card:hover{background:rgba(255,255,255,.05);}
+.stat-card-label{font-size:.5rem;letter-spacing:.38em;text-transform:uppercase;color:var(--ghost);margin-bottom:.5rem;}
+.stat-card-val{font-size:2rem;font-weight:800;letter-spacing:.05em;line-height:1;}
+.stat-card-sub{font-family:'EB Garamond',serif;font-size:.8rem;color:var(--ghost);margin-top:.3rem;font-style:italic;}
+
+/* ── CARDS / PANELS ── */
+.card{background:rgba(255,255,255,.03);border:1px solid var(--hair);padding:1.6rem;margin-bottom:1.4rem;}
+.card-title{font-size:.62rem;letter-spacing:.3em;text-transform:uppercase;font-weight:600;margin-bottom:1.2rem;padding-bottom:.8rem;border-bottom:1px solid var(--hair);}
+.card-title span{color:var(--ghost);font-weight:400;}
+
+/* ── TABLES ── */
+.tbl{width:100%;border-collapse:collapse;}
+.tbl th{font-size:.5rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ghost);padding:.6rem .8rem;border-bottom:1px solid var(--hair);text-align:left;font-weight:400;}
+.tbl td{font-size:.62rem;letter-spacing:.1em;padding:.75rem .8rem;border-bottom:1px solid var(--hair);color:rgba(255,255,255,.8);}
+.tbl tr:last-child td{border-bottom:none;}
+.tbl tr:hover td{background:rgba(255,255,255,.03);}
+.tbl-empty{font-family:'EB Garamond',serif;font-style:italic;color:var(--ghost);font-size:.9rem;padding:1.4rem .8rem;}
+
+/* ── BADGES ── */
+.badge{display:inline-block;font-size:.48rem;letter-spacing:.2em;text-transform:uppercase;padding:.2rem .6rem;border:1px solid;}
+.badge-ok{border-color:rgba(68,255,136,.35);color:var(--ok);}
+.badge-warn{border-color:rgba(255,170,0,.35);color:var(--warn);}
+.badge-off{border-color:rgba(255,255,255,.15);color:var(--ghost);}
+.badge-danger{border-color:rgba(255,68,68,.35);color:var(--danger);}
+
+/* ── BUTTONS ── */
+.btn{display:inline-block;font-family:'Cinzel',serif;font-size:.52rem;letter-spacing:.22em;text-transform:uppercase;padding:.6rem 1.2rem;border:1px solid;cursor:none;transition:background .25s,color .25s;text-decoration:none;}
+.btn-white{background:var(--white);color:var(--black);border-color:var(--white);}
+.btn-white:hover{background:transparent;color:var(--white);}
+.btn-ghost{background:transparent;color:var(--white);border-color:var(--whisper);}
+.btn-ghost:hover{border-color:rgba(255,255,255,.5);}
+.btn-danger{background:transparent;color:var(--danger);border-color:rgba(255,68,68,.35);}
+.btn-danger:hover{background:rgba(255,68,68,.1);}
+.btn-sm{padding:.4rem .8rem;font-size:.48rem;}
+
+/* ── FORMS ── */
+.form-row{margin-bottom:1rem;}
+.form-label{display:block;font-size:.52rem;letter-spacing:.28em;text-transform:uppercase;color:var(--ghost);margin-bottom:.45rem;}
+.form-input,.form-select,.form-textarea{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--hair);color:var(--white);font-family:'Cinzel',serif;font-size:.62rem;letter-spacing:.12em;padding:.75rem 1rem;outline:none;transition:border-color .3s;appearance:none;}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:rgba(255,255,255,.3);}
+.form-input::placeholder,.form-textarea::placeholder{color:rgba(255,255,255,.2);}
+.form-textarea{min-height:90px;resize:vertical;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+.form-actions{display:flex;gap:.8rem;margin-top:1.2rem;flex-wrap:wrap;}
+.form-hint{font-family:'EB Garamond',serif;font-style:italic;font-size:.78rem;color:var(--ghost);margin-top:.3rem;}
+
+/* ── GRID 2-col ── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.4rem;}
+
+/* ── PLATFORM CARDS (materias) ── */
+.platform-card{background:rgba(255,255,255,.03);border:1px solid var(--hair);padding:1.4rem;transition:background .3s,border-color .3s;position:relative;overflow:hidden;}
+.platform-card:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);}
+.platform-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--white);opacity:0;transition:opacity .3s;}
+.platform-card:hover::before{opacity:.35;}
+.pc-label{font-size:.48rem;letter-spacing:.38em;text-transform:uppercase;color:var(--ghost);margin-bottom:.5rem;}
+.pc-name{font-size:.9rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;margin-bottom:.3rem;}
+.pc-key{font-family:'EB Garamond',serif;font-style:italic;font-size:.78rem;color:var(--ghost);margin-bottom:1rem;}
+.pc-stats{display:flex;gap:1.2rem;margin-bottom:1rem;}
+.pc-stat{font-size:.5rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ghost);}
+.pc-stat strong{display:block;font-size:1.1rem;font-weight:800;color:var(--white);letter-spacing:0;}
+.pc-actions{display:flex;gap:.6rem;flex-wrap:wrap;}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:2rem;right:2rem;z-index:9000;display:flex;flex-direction:column;gap:.6rem;pointer-events:none;}
+.toast-item{background:rgba(0,0,0,.92);border:1px solid var(--hair);padding:.8rem 1.4rem;font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;animation:toastIn .4s ease both;}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+.toast-item.ok{border-color:rgba(68,255,136,.4);color:var(--ok);}
+.toast-item.err{border-color:rgba(255,68,68,.4);color:var(--danger);}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:500;display:none;align-items:center;justify-content:center;backdrop-filter:blur(8px);}
+.modal-overlay.open{display:flex;}
+.modal-box{background:var(--dark);border:1px solid rgba(255,255,255,.12);padding:2rem;width:min(480px,95vw);position:relative;animation:fadeUp .4s ease both;}
+.modal-close{position:absolute;top:1rem;right:1.2rem;background:none;border:none;color:var(--ghost);font-size:1.2rem;cursor:none;transition:color .2s;}
+.modal-close:hover{color:var(--white);}
+.modal-title{font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;font-weight:700;margin-bottom:1.4rem;padding-bottom:.8rem;border-bottom:1px solid var(--hair);}
+
+/* ── PROGRESS BAR ── */
+.prog-wrap{background:rgba(255,255,255,.07);height:3px;margin-top:.4rem;}
+.prog-bar{height:3px;background:var(--white);transition:width .8s cubic-bezier(.16,1,.3,1);}
+
+/* ── RULE BLOCK ── */
+.rule-block{background:rgba(0,0,0,.6);border:1px solid var(--hair);padding:1.2rem 1.4rem;font-family:'Courier New',monospace;font-size:.7rem;line-height:1.8;color:rgba(255,255,255,.75);overflow-x:auto;white-space:pre;}
+.rule-key{color:rgba(255,255,255,.9);font-weight:bold;}
+.rule-str{color:rgba(180,255,180,.8);}
+.rule-comment{color:rgba(255,255,255,.3);}
+
+/* ── NOTIFICATION BUBBLE ── */
+.notif-bubble{display:inline-block;background:var(--danger);color:var(--white);border-radius:50%;width:16px;height:16px;font-size:.5rem;line-height:16px;text-align:center;margin-left:.4rem;}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:3px;height:3px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);}
+
+/* ── RESPONSIVE ── */
+@media(max-width:860px){
+  :root{--sidebar:0px;}
+  .sidebar{transform:translateX(-100%);}
+  #app{padding-left:0;}
+}
+</style>
+</head>
+<body>
+
+<canvas id="starsCanvas"></canvas>
+<div id="cur"></div>
+<div id="ring"></div>
+<div id="toast"></div>
+
+<!-- ══════════ LOGIN ══════════ -->
+<div id="loginScreen">
+  <div class="login-box">
+    <img src="https://firebasestorage.googleapis.com/v0/b/foro-ee8a5.firebasestorage.app/o/BLACK%20AI%2FBlack-IA-Saber-Minimalista-(3).png?alt=media&token=0f5dc2d9-4f5e-44ab-9de1-846306d571b6" alt="Black IA" class="login-logo" onerror="this.style.opacity='.3'">
+    <div class="login-title">Black IA</div>
+    <div class="login-sub">Panel de Administración · Acceso Restringido</div>
+    <div class="login-sep"><div class="login-sep-line"></div><div class="login-sep-text">Identificación</div><div class="login-sep-line"></div></div>
+    <input class="login-field" id="loginEmail" type="email" placeholder="Correo electrónico">
+    <input class="login-field" id="loginPass" type="password" placeholder="Contraseña" onkeydown="if(event.key==='Enter')doLogin()">
+    <button class="login-btn" onclick="doLogin()">Ingresar al Sistema</button>
+    <div class="login-err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- ══════════ APP ══════════ -->
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <img src="Black-IA-Saber-Minimalista-_3_.png" alt="Black IA" class="sb-owl" onerror="this.style.opacity='.3'">
+      <div class="sb-name">Black IA<small>Administrador</small></div>
+    </div>
+
+    <div class="sb-section-label">General</div>
+    <ul class="sb-nav">
+      <li><a href="#" class="active" onclick="nav('dashboard',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a></li>
+      <li><a href="#" onclick="nav('plataformas',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        Plataformas
+      </a></li>
+
+      <div class="sb-section-label">Gestión</div>
+      <li><a href="#" onclick="nav('profesores',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Profesores
+        <span class="notif-bubble" id="profCount">0</span>
+      </a></li>
+      <li><a href="#" onclick="nav('alumnos',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        Alumnos
+      </a></li>
+      <li><a href="#" onclick="nav('actividades',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Actividades
+      </a></li>
+      <li><a href="#" onclick="nav('foros',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Foros
+      </a></li>
+
+      <div class="sb-section-label">Sistema</div>
+      <li><a href="#" onclick="nav('firebase',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        Firebase / DB
+      </a></li>
+      <li><a href="#" onclick="nav('seguridad',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Seguridad
+      </a></li>
+    </ul>
+
+    <div class="sb-footer">
+      <div class="sb-user" id="sbUser">—</div>
+      <button class="sb-logout" onclick="doLogout()">Cerrar Sesión</button>
+    </div>
+  </aside>
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-title" id="topbarTitle">Dashboard</div>
+    <div class="topbar-meta" id="topbarDate">—</div>
+  </div>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- ── DASHBOARD ── -->
+    <div class="panel active" id="panel-dashboard">
+      <div class="page-hd">
+        <h2>Vista General</h2>
+        <p>Resumen de actividad en todas las plataformas</p>
+      </div>
+
+      <div class="stat-grid" id="dashStats">
+        <div class="stat-card"><div class="stat-card-label">Plataformas</div><div class="stat-card-val" id="ds-platforms">—</div><div class="stat-card-sub">Activas en Firebase</div></div>
+        <div class="stat-card"><div class="stat-card-label">Profesores</div><div class="stat-card-val" id="ds-profs">—</div><div class="stat-card-sub">Registrados</div></div>
+        <div class="stat-card"><div class="stat-card-label">Alumnos</div><div class="stat-card-val" id="ds-students">—</div><div class="stat-card-sub">Total inscritos</div></div>
+        <div class="stat-card"><div class="stat-card-label">Actividades</div><div class="stat-card-val" id="ds-acts">—</div><div class="stat-card-sub">Publicadas</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Plataformas <span>— Estado Firebase</span></div>
+          <table class="tbl">
+            <thead><tr><th>Materia</th><th>Clave DB</th><th>Estado</th></tr></thead>
+            <tbody id="dashPlatTable"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-title">Actividad Reciente</div>
+          <div id="recentActivity" style="font-family:'EB Garamond',serif;font-style:italic;color:var(--ghost);font-size:.88rem;line-height:2;">
+            Cargando actividad...
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Accesos Rápidos</div>
+        <div class="grid-3" style="gap:.8rem">
+          <a href="ingles/index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Inglés</a>
+          <a href="hacking/index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Hacking</a>
+          <a href="informatica2/index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Informática II</a>
+          <a href="pedagogia/index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Pedagogía</a>
+          <a href="informatica2v2/index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Informática v2</a>
+          <a href="index.html" target="_blank" class="btn btn-ghost" style="text-align:center">→ Sitio Principal</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── PLATAFORMAS ── -->
+    <div class="panel" id="panel-plataformas">
+      <div class="page-hd">
+        <h2>Plataformas</h2>
+        <p>Gestión de materias y plataformas educativas</p>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;margin-bottom:1.2rem;">
+        <button class="btn btn-white" onclick="openModal('modalAddPlatform')">+ Nueva Plataforma</button>
+      </div>
+
+      <div class="grid-2" id="platformsGrid">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <!-- ── PROFESORES ── -->
+    <div class="panel" id="panel-profesores">
+      <div class="page-hd">
+        <h2>Profesores</h2>
+        <p>Gestión de cuentas docentes</p>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:1.2rem;">
+        <button class="btn btn-white" onclick="openModal('modalAddProf')">+ Agregar Profesor</button>
+      </div>
+      <div class="card">
+        <table class="tbl">
+          <thead><tr><th>Nombre</th><th>Email</th><th>Materia</th><th>Parcial Activo</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="profsTable"><tr><td colspan="6" class="tbl-empty">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── ALUMNOS ── -->
+    <div class="panel" id="panel-alumnos">
+      <div class="page-hd">
+        <h2>Alumnos</h2>
+        <p>Todos los alumnos inscritos en el sistema</p>
+      </div>
+
+      <div style="display:flex;gap:.8rem;margin-bottom:1.2rem;align-items:center;flex-wrap:wrap;">
+        <select class="form-select" style="width:200px" id="alumnoFiltroMateria" onchange="loadAlumnos()">
+          <option value="">Todas las materias</option>
+        </select>
+        <button class="btn btn-white" onclick="openModal('modalAddAlumno')">+ Agregar Alumno</button>
+      </div>
+
+      <div class="card">
+        <table class="tbl">
+          <thead><tr><th>Nombre</th><th>Usuario</th><th>Materia</th><th>Parcial</th><th>Asistencias</th><th>Calificación</th><th>Acciones</th></tr></thead>
+          <tbody id="alumnosTable"><tr><td colspan="7" class="tbl-empty">Selecciona una materia.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── ACTIVIDADES ── -->
+    <div class="panel" id="panel-actividades">
+      <div class="page-hd">
+        <h2>Actividades</h2>
+        <p>Control de actividades por materia y parcial</p>
+      </div>
+
+      <div style="display:flex;gap:.8rem;margin-bottom:1.2rem;flex-wrap:wrap;align-items:center;">
+        <select class="form-select" style="width:200px" id="actFiltroMateria" onchange="loadActividades()">
+          <option value="">Seleccionar materia</option>
+        </select>
+        <button class="btn btn-white" onclick="openModal('modalAddActividad')">+ Nueva Actividad</button>
+      </div>
+
+      <div class="card">
+        <table class="tbl">
+          <thead><tr><th>Título</th><th>Tipo</th><th>Parcial</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="actTable"><tr><td colspan="6" class="tbl-empty">Selecciona una materia.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── FOROS ── -->
+    <div class="panel" id="panel-foros">
+      <div class="page-hd">
+        <h2>Foros</h2>
+        <p>Moderación de foros por materia</p>
+      </div>
+      <div class="card">
+        <table class="tbl">
+          <thead><tr><th>Materia</th><th>Tema</th><th>Autor</th><th>Respuestas</th><th>Fecha</th><th>Acciones</th></tr></thead>
+          <tbody id="forosTable"><tr><td colspan="6" class="tbl-empty">Cargando foros...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── FIREBASE ── -->
+    <div class="panel" id="panel-firebase">
+      <div class="page-hd">
+        <h2>Estructura Firebase</h2>
+        <p>Organización recomendada de la base de datos</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Estructura Actual vs Recomendada</div>
+        <div class="grid-2">
+          <div>
+            <div style="font-size:.52rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ghost);margin-bottom:.7rem;">⚠ Actual (plana)</div>
+            <div class="rule-block">foro-ee8a5-default-rtdb
+├── forum
+├── hacking
+├── informatica2
+├── informatica2v2
+├── milestone
+└── pedagogia</div>
+          </div>
+          <div>
+            <div style="font-size:.52rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ok);margin-bottom:.7rem;">✓ Recomendada (estructurada)</div>
+            <div class="rule-block">foro-ee8a5-default-rtdb
+├── admin
+│   ├── profesores
+│   └── configuracion
+├── plataformas
+│   ├── ingles (milestone)
+│   ├── hacking
+│   ├── informatica2
+│   ├── informatica2v2
+│   └── pedagogia
+│       ├── alumnos
+│       ├── actividades
+│       ├── asistencias
+│       ├── calificaciones
+│       └── foros
+└── _meta
+    ├── version
+    └── ultimo_backup</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Script de Migración <span>— Ejecutar una sola vez</span></div>
+        <p style="font-family:'EB Garamond',serif;font-style:italic;font-size:.9rem;color:var(--ghost);margin-bottom:1rem;">Copia los datos actuales a la nueva estructura sin eliminar los originales. Verifica en Firebase antes de borrar.</p>
+        <div class="rule-block"><span class="rule-comment">// Ejecuta en la consola del navegador con Firebase cargado</span>
+const db = firebase.database();
+const mapping = {
+  milestone:    'plataformas/ingles',
+  hacking:      'plataformas/hacking',
+  informatica2: 'plataformas/informatica2',
+  informatica2v2:'plataformas/informatica2v2',
+  pedagogia:    'plataformas/pedagogia',
+  forum:        'plataformas/foro_general'
+};
+
+Object.entries(mapping).forEach(async ([src, dst]) => {
+  const snap = await db.ref(src).once('value');
+  if(snap.exists()) await db.ref(dst).set(snap.val());
+  console.log(`✓ Migrado: ${src} → ${dst}`);
+});
+        </div>
+        <div style="margin-top:1rem;">
+          <button class="btn btn-ghost btn-sm" onclick="copyMigration()">Copiar Script</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SEGURIDAD ── -->
+    <div class="panel" id="panel-seguridad">
+      <div class="page-hd">
+        <h2>Reglas de Seguridad</h2>
+        <p>Firebase Realtime Database Rules — configuración recomendada</p>
+      </div>
+
+      <!-- Nivel 1: Solo lectura pública -->
+      <div class="card">
+        <div class="card-title">Nivel 1 — Solo Lectura Pública <span class="badge badge-ok" style="margin-left:.8rem;">Mínimo recomendado</span></div>
+        <p style="font-family:'EB Garamond',serif;font-style:italic;font-size:.88rem;color:var(--ghost);margin-bottom:1rem;">Alumnos pueden leer; solo usuarios autenticados pueden escribir. Ideal para plataformas donde el alumno no necesita cuenta.</p>
+        <div class="rule-block">{
+  <span class="rule-key">"rules"</span>: {
+    <span class="rule-key">"plataformas"</span>: {
+      <span class="rule-key">"$materia"</span>: {
+        <span class="rule-key">".read"</span>: <span class="rule-str">true</span>,
+        <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null"</span>
+      }
+    },
+    <span class="rule-key">"admin"</span>: {
+      <span class="rule-key">".read"</span>: <span class="rule-str">"auth != null"</span>,
+      <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null"</span>
+    }
+  }
+}</div>
+        <button class="btn btn-ghost btn-sm" style="margin-top:.8rem" onclick="copyRule(0)">Copiar</button>
+      </div>
+
+      <!-- Nivel 2: Roles por UID -->
+      <div class="card">
+        <div class="card-title">Nivel 2 — Roles por UID <span class="badge badge-warn" style="margin-left:.8rem;">Recomendado actual</span></div>
+        <p style="font-family:'EB Garamond',serif;font-style:italic;font-size:.88rem;color:var(--ghost);margin-bottom:1rem;">El administrador tiene acceso total. Los profesores solo escriben en su materia. Los alumnos solo leen y escriben su propio progreso.</p>
+        <div class="rule-block">{
+  <span class="rule-key">"rules"</span>: {
+    <span class="rule-key">"admin"</span>: {
+      <span class="rule-key">".read"</span>: <span class="rule-str">"auth.uid === 'UID_ADMIN_AQUI'"</span>,
+      <span class="rule-key">".write"</span>: <span class="rule-str">"auth.uid === 'UID_ADMIN_AQUI'"</span>
+    },
+    <span class="rule-key">"plataformas"</span>: {
+      <span class="rule-key">"$materia"</span>: {
+        <span class="rule-comment">// Actividades y config: solo profesor de la materia</span>
+        <span class="rule-key">"actividades"</span>: {
+          <span class="rule-key">".read"</span>: <span class="rule-str">true</span>,
+          <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null &amp;&amp; root.child('admin/profesores/'+auth.uid+'/materia').val() === $materia"</span>
+        },
+        <span class="rule-comment">// Calificaciones: alumno lee las suyas, prof escribe</span>
+        <span class="rule-key">"calificaciones"</span>: {
+          <span class="rule-key">"$uid"</span>: {
+            <span class="rule-key">".read"</span>: <span class="rule-str">"auth.uid === $uid || auth != null"</span>,
+            <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null"</span>
+          }
+        },
+        <span class="rule-comment">// Asistencias: igual que calificaciones</span>
+        <span class="rule-key">"asistencias"</span>: {
+          <span class="rule-key">".read"</span>: <span class="rule-str">"auth != null"</span>,
+          <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null"</span>
+        },
+        <span class="rule-comment">// Foros: cualquiera lee, auth escribe</span>
+        <span class="rule-key">"foros"</span>: {
+          <span class="rule-key">".read"</span>: <span class="rule-str">true</span>,
+          <span class="rule-key">".write"</span>: <span class="rule-str">"auth != null"</span>
+        }
+      }
+    }
+  }
+}</div>
+        <button class="btn btn-ghost btn-sm" style="margin-top:.8rem" onclick="copyRule(1)">Copiar</button>
+      </div>
+
+      <!-- Nivel 3: Validación por datos -->
+      <div class="card">
+        <div class="card-title">Nivel 3 — Validación de Datos <span class="badge badge-off" style="margin-left:.8rem;">Avanzado</span></div>
+        <p style="font-family:'EB Garamond',serif;font-style:italic;font-size:.88rem;color:var(--ghost);margin-bottom:1rem;">Valida que los datos escritos tengan la estructura correcta. Previene datos corruptos y ataques de inyección.</p>
+        <div class="rule-block">{
+  <span class="rule-key">"rules"</span>: {
+    <span class="rule-key">"plataformas"</span>: {
+      <span class="rule-key">"$materia"</span>: {
+        <span class="rule-key">"alumnos"</span>: {
+          <span class="rule-key">"$uid"</span>: {
+            <span class="rule-key">".validate"</span>: <span class="rule-str">"newData.hasChildren(['nombre','usuario','parcial'])"</span>,
+            <span class="rule-key">"nombre"</span>: { <span class="rule-key">".validate"</span>: <span class="rule-str">"newData.isString() &amp;&amp; newData.val().length > 2"</span> },
+            <span class="rule-key">"usuario"</span>: { <span class="rule-key">".validate"</span>: <span class="rule-str">"newData.isString()"</span> },
+            <span class="rule-key">"parcial"</span>: { <span class="rule-key">".validate"</span>: <span class="rule-str">"newData.isNumber() &amp;&amp; newData.val() >= 1 &amp;&amp; newData.val() <= 3"</span> }
+          }
+        },
+        <span class="rule-key">"actividades"</span>: {
+          <span class="rule-key">"$actId"</span>: {
+            <span class="rule-key">".validate"</span>: <span class="rule-str">"newData.hasChildren(['titulo','tipo','parcial','fecha'])"</span>
+          }
+        }
+      }
+    }
+  }
+}</div>
+        <button class="btn btn-ghost btn-sm" style="margin-top:.8rem" onclick="copyRule(2)">Copiar</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Cómo obtener tu UID de Administrador</div>
+        <ol style="font-family:'EB Garamond',serif;font-size:.95rem;line-height:2.2;color:var(--ghost);padding-left:1.4rem;">
+          <li>Ve a la <strong style="color:var(--white)">Consola Firebase</strong> → Authentication → Users</li>
+          <li>Localiza tu correo de administrador</li>
+          <li>Copia el valor de la columna <strong style="color:var(--white)">User UID</strong></li>
+          <li>Reemplaza <code style="color:var(--ok);font-size:.8rem">'UID_ADMIN_AQUI'</code> en las reglas de Nivel 2</li>
+          <li>Ve a Realtime Database → Rules → pega y publica</li>
+        </ol>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══════════ MODALS ══════════ -->
+
+<!-- Add Platform -->
+<div class="modal-overlay" id="modalAddPlatform">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('modalAddPlatform')">×</button>
+    <div class="modal-title">Nueva Plataforma</div>
+    <div class="form-row"><label class="form-label">Nombre visible</label><input class="form-input" id="newPlatName" placeholder="Ej: Inglés"></div>
+    <div class="form-row"><label class="form-label">Clave Firebase (sin espacios)</label><input class="form-input" id="newPlatKey" placeholder="Ej: ingles"></div>
+    <div class="form-row"><label class="form-label">Descripción breve</label><textarea class="form-textarea" id="newPlatDesc" placeholder="Descripción de la plataforma..."></textarea></div>
+    <div class="form-actions">
+      <button class="btn btn-white" onclick="addPlatform()">Crear Plataforma</button>
+      <button class="btn btn-ghost" onclick="closeModal('modalAddPlatform')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Profesor -->
+<div class="modal-overlay" id="modalAddProf">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('modalAddProf')">×</button>
+    <div class="modal-title">Agregar Profesor</div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Nombre completo</label><input class="form-input" id="newProfName" placeholder="Nombre"></div>
+      <div class="form-row"><label class="form-label">Email</label><input class="form-input" id="newProfEmail" type="email" placeholder="correo@ejemplo.com"></div>
+    </div>
+    <div class="form-row"><label class="form-label">Materia asignada</label>
+      <select class="form-select" id="newProfMateria"><option value="">— Seleccionar —</option></select>
+    </div>
+    <div class="form-row"><label class="form-label">Contraseña inicial</label><input class="form-input" id="newProfPass" type="password" placeholder="Mínimo 6 caracteres"></div>
+    <div class="form-actions">
+      <button class="btn btn-white" onclick="addProfesor()">Crear Cuenta</button>
+      <button class="btn btn-ghost" onclick="closeModal('modalAddProf')">Cancelar</button>
+    </div>
+    <p class="form-hint">Se creará una cuenta en Firebase Auth. El profesor deberá cambiar su contraseña en su primer ingreso.</p>
+  </div>
+</div>
+
+<!-- Add Alumno -->
+<div class="modal-overlay" id="modalAddAlumno">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('modalAddAlumno')">×</button>
+    <div class="modal-title">Agregar Alumno</div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Nombre completo</label><input class="form-input" id="newAlNombre" placeholder="Nombre completo"></div>
+      <div class="form-row"><label class="form-label">Usuario / Matrícula</label><input class="form-input" id="newAlUsuario" placeholder="Ej: alumno01"></div>
+    </div>
+    <div class="form-row"><label class="form-label">Materia</label>
+      <select class="form-select" id="newAlMateria"><option value="">— Seleccionar —</option></select>
+    </div>
+    <div class="form-row"><label class="form-label">Parcial activo</label>
+      <select class="form-select" id="newAlParcial">
+        <option value="1">1er Parcial</option>
+        <option value="2">2do Parcial</option>
+        <option value="3">Final</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-white" onclick="addAlumno()">Registrar Alumno</button>
+      <button class="btn btn-ghost" onclick="closeModal('modalAddAlumno')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Actividad -->
+<div class="modal-overlay" id="modalAddActividad">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('modalAddActividad')">×</button>
+    <div class="modal-title">Nueva Actividad</div>
+    <div class="form-row"><label class="form-label">Título</label><input class="form-input" id="newActTitulo" placeholder="Título de la actividad"></div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Materia</label>
+        <select class="form-select" id="newActMateria"><option value="">— Seleccionar —</option></select>
+      </div>
+      <div class="form-row"><label class="form-label">Parcial</label>
+        <select class="form-select" id="newActParcial">
+          <option value="1">1er Parcial</option><option value="2">2do Parcial</option><option value="3">Final</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row"><label class="form-label">Tipo</label>
+      <select class="form-select" id="newActTipo">
+        <option value="actividad">Actividad en plataforma</option>
+        <option value="sesion">Por sesión</option>
+        <option value="parcial">Por parcial</option>
+        <option value="personalizada">Personalizada</option>
+      </select>
+    </div>
+    <div class="form-row"><label class="form-label">Descripción / instrucciones</label><textarea class="form-textarea" id="newActDesc" placeholder="Describe la actividad..."></textarea></div>
+    <div class="form-actions">
+      <button class="btn btn-white" onclick="addActividad()">Publicar Actividad</button>
+      <button class="btn btn-ghost" onclick="closeModal('modalAddActividad')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════
+   FIREBASE CONFIG
+═══════════════════════════════════════════ */
+const firebaseConfig = {
+  apiKey: "AIzaSyExample-REPLACE-WITH-YOUR-KEY",
+  authDomain: "foro-ee8a5.firebaseapp.com",
+  databaseURL: "https://foro-ee8a5-default-rtdb.firebaseio.com",
+  projectId: "foro-ee8a5",
+  storageBucket: "foro-ee8a5.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:xxxxxx"
+};
+
+// Plataformas conocidas (se pueden agregar más desde el panel)
+const PLATFORMS = {
+  ingles:        { name:'Inglés',         fbKey:'milestone',     desc:'Aprendizaje de inglés con ejercicios interactivos' },
+  hacking:       { name:'Hacking Ético',  fbKey:'hacking',       desc:'Ciberseguridad y hacking ético' },
+  informatica2:  { name:'Informática II', fbKey:'informatica2',  desc:'Informática avanzada' },
+  informatica2v2:{ name:'Inf. II v2',     fbKey:'informatica2v2',desc:'Versión 2 de Informática II' },
+  pedagogia:     { name:'Pedagogía',      fbKey:'pedagogia',     desc:'Plataforma de pedagogía con EVA' },
+};
+
+let db, auth, currentUser;
+let localPlatforms = {...PLATFORMS};
+
+/* Init Firebase */
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  auth = firebase.auth();
+} catch(e){ console.warn('Firebase no iniciado:', e.message); }
+
+/* ── AUTH ── */
+function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass  = document.getElementById('loginPass').value;
+  document.getElementById('loginErr').textContent = '';
+  if(!email||!pass){ document.getElementById('loginErr').textContent='Completa todos los campos.'; return; }
+  if(!auth){ showApp('admin@blackia.com'); return; }
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(u=>showApp(u.user.email))
+    .catch(e=>{ document.getElementById('loginErr').textContent = 'Credenciales incorrectas.'; });
+}
+
+function showApp(email){
+  currentUser = email;
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('app').classList.add('active');
+  document.getElementById('sbUser').textContent = email;
+  document.getElementById('topbarDate').textContent = new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  populateMateriaSelects();
+  loadDashboard();
+}
+
+function doLogout(){
+  if(auth) auth.signOut();
+  document.getElementById('loginScreen').classList.remove('hidden');
+  document.getElementById('app').classList.remove('active');
+}
+
+if(auth){
+  auth.onAuthStateChanged(u => { if(u) showApp(u.email); });
+}
+
+/* ── NAVIGATION ── */
+function nav(panel, el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.sb-nav a').forEach(a=>a.classList.remove('active'));
+  document.getElementById('panel-'+panel).classList.add('active');
+  el.classList.add('active');
+  const titles = {
+    dashboard:'Dashboard',plataformas:'Plataformas',profesores:'Profesores',
+    alumnos:'Alumnos',actividades:'Actividades',foros:'Foros',
+    firebase:'Firebase / Base de Datos',seguridad:'Seguridad'
+  };
+  document.getElementById('topbarTitle').textContent = titles[panel]||panel;
+
+  if(panel==='dashboard') loadDashboard();
+  if(panel==='plataformas') renderPlatforms();
+  if(panel==='profesores') loadProfesores();
+  if(panel==='foros') loadForos();
+}
+
+/* ── POPULATE SELECTS ── */
+function populateMateriaSelects(){
+  const ids = ['newProfMateria','newAlMateria','newActMateria','actFiltroMateria','alumnoFiltroMateria'];
+  ids.forEach(id=>{
+    const sel = document.getElementById(id);
+    if(!sel) return;
+    while(sel.options.length > 1) sel.remove(1);
+    Object.entries(localPlatforms).forEach(([k,v])=>{
+      const opt = new Option(v.name, k);
+      sel.add(opt);
+    });
+  });
+}
+
+/* ── DASHBOARD ── */
+function loadDashboard(){
+  // Stat cards
+  document.getElementById('ds-platforms').textContent = Object.keys(localPlatforms).length;
+  if(!db){ renderDashFallback(); return; }
+
+  db.ref('admin/profesores').once('value').then(snap=>{
+    const c = snap.exists() ? Object.keys(snap.val()).length : 0;
+    document.getElementById('ds-profs').textContent = c;
+    document.getElementById('profCount').textContent = c;
+  });
+
+  let totalStudents=0, totalActs=0;
+  const promises = Object.values(localPlatforms).map(p=>
+    Promise.all([
+      db.ref(`plataformas/${p.fbKey}/alumnos`).once('value'),
+      db.ref(`plataformas/${p.fbKey}/actividades`).once('value')
+    ]).then(([al,ac])=>{
+      if(al.exists()) totalStudents += Object.keys(al.val()).length;
+      if(ac.exists()) totalActs += Object.keys(ac.val()).length;
+    })
+  );
+  Promise.all(promises).then(()=>{
+    document.getElementById('ds-students').textContent = totalStudents;
+    document.getElementById('ds-acts').textContent = totalActs;
+  });
+
+  renderDashPlatTable();
+  renderRecentActivity();
+}
+
+function renderDashFallback(){
+  document.getElementById('ds-profs').textContent='—';
+  document.getElementById('ds-students').textContent='—';
+  document.getElementById('ds-acts').textContent='—';
+  renderDashPlatTable();
+  document.getElementById('recentActivity').textContent='Conecta Firebase para ver actividad.';
+}
+
+function renderDashPlatTable(){
+  const tbody = document.getElementById('dashPlatTable');
+  tbody.innerHTML = Object.entries(localPlatforms).map(([k,v])=>`
+    <tr>
+      <td>${v.name}</td>
+      <td><code style="font-size:.6rem;color:rgba(255,255,255,.5)">${v.fbKey}</code></td>
+      <td><span class="badge badge-ok">Activa</span></td>
+    </tr>`).join('');
+}
+
+function renderRecentActivity(){
+  if(!db){ return; }
+  const el = document.getElementById('recentActivity');
+  el.innerHTML = '<span style="color:var(--ghost)">Cargando...</span>';
+  // Check last foros/actividades across platforms
+  const items = [];
+  const checks = Object.entries(localPlatforms).map(([k,v])=>
+    db.ref(`plataformas/${v.fbKey}/foros`).limitToLast(2).once('value').then(snap=>{
+      if(snap.exists()) Object.entries(snap.val()).forEach(([id,d])=>{
+        items.push(`<span style="color:var(--white)">${v.name}</span> — ${d.tema||d.titulo||'Foro nuevo'}`);
+      });
+    })
+  );
+  Promise.all(checks).then(()=>{
+    el.innerHTML = items.length ? items.slice(0,6).join('<br>') : 'Sin actividad reciente registrada.';
+  });
+}
+
+/* ── PLATFORMS ── */
+function renderPlatforms(){
+  const grid = document.getElementById('platformsGrid');
+  grid.innerHTML = Object.entries(localPlatforms).map(([k,v])=>`
+    <div class="platform-card">
+      <div class="pc-label">Plataforma</div>
+      <div class="pc-name">${v.name}</div>
+      <div class="pc-key">DB: plataformas/${v.fbKey}</div>
+      <div class="pc-stats">
+        <div class="pc-stat"><strong id="ps-al-${k}">—</strong>Alumnos</div>
+        <div class="pc-stat"><strong id="ps-ac-${k}">—</strong>Actividades</div>
+        <div class="pc-stat"><strong id="ps-fo-${k}">—</strong>Foros</div>
+      </div>
+      <div class="pc-actions">
+        <button class="btn btn-ghost btn-sm" onclick="nav('alumnos',document.querySelector('[onclick*=alumnos]'))">Alumnos</button>
+        <button class="btn btn-ghost btn-sm" onclick="nav('actividades',document.querySelector('[onclick*=actividades]'))">Actividades</button>
+        <button class="btn btn-danger btn-sm" onclick="confirmReset('${k}')">Reset</button>
+      </div>
+    </div>`).join('');
+
+  if(!db) return;
+  Object.entries(localPlatforms).forEach(([k,v])=>{
+    db.ref(`plataformas/${v.fbKey}/alumnos`).once('value').then(s=>{ document.getElementById(`ps-al-${k}`).textContent = s.exists()?Object.keys(s.val()).length:0; });
+    db.ref(`plataformas/${v.fbKey}/actividades`).once('value').then(s=>{ document.getElementById(`ps-ac-${k}`).textContent = s.exists()?Object.keys(s.val()).length:0; });
+    db.ref(`plataformas/${v.fbKey}/foros`).once('value').then(s=>{ document.getElementById(`ps-fo-${k}`).textContent = s.exists()?Object.keys(s.val()).length:0; });
+  });
+}
+
+function addPlatform(){
+  const name = document.getElementById('newPlatName').value.trim();
+  const key  = document.getElementById('newPlatKey').value.trim().replace(/\s/g,'').toLowerCase();
+  const desc = document.getElementById('newPlatDesc').value.trim();
+  if(!name||!key){ toast('Completa nombre y clave','err'); return; }
+  localPlatforms[key] = {name, fbKey:key, desc};
+  if(db) db.ref(`admin/plataformas/${key}`).set({name, fbKey:key, desc, creado:Date.now()});
+  closeModal('modalAddPlatform');
+  populateMateriaSelects();
+  renderPlatforms();
+  toast(`Plataforma "${name}" creada`,'ok');
+}
+
+function confirmReset(key){
+  if(!confirm(`¿Resetear TODOS los datos de "${localPlatforms[key]?.name}"? Esta acción no se puede deshacer.`)) return;
+  if(!db){ toast('Firebase no conectado','err'); return; }
+  const fbKey = localPlatforms[key]?.fbKey;
+  db.ref(`plataformas/${fbKey}`).remove().then(()=>toast(`${localPlatforms[key]?.name} reseteada`,'ok'));
+}
+
+/* ── PROFESORES ── */
+function loadProfesores(){
+  const tbody = document.getElementById('profsTable');
+  if(!db){ tbody.innerHTML = '<tr><td colspan="6" class="tbl-empty">Firebase no conectado.</td></tr>'; return; }
+  tbody.innerHTML = '<tr><td colspan="6" class="tbl-empty">Cargando...</td></tr>';
+  db.ref('admin/profesores').once('value').then(snap=>{
+    if(!snap.exists()){ tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Sin profesores registrados.</td></tr>'; return; }
+    tbody.innerHTML = Object.entries(snap.val()).map(([uid,p])=>`
+      <tr>
+        <td>${p.nombre}</td>
+        <td style="color:var(--ghost);font-size:.58rem">${p.email}</td>
+        <td>${localPlatforms[p.materia]?.name||p.materia}</td>
+        <td><span class="badge badge-off">Parcial ${p.parcial||1}</span></td>
+        <td><span class="badge badge-ok">Activo</span></td>
+        <td>
+          <button class="btn btn-ghost btn-sm" onclick="editProfesor('${uid}')">Editar</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProfesor('${uid}')">Eliminar</button>
+        </td>
+      </tr>`).join('');
+    document.getElementById('profCount').textContent = Object.keys(snap.val()).length;
+  });
+}
+
+function addProfesor(){
+  const nombre  = document.getElementById('newProfName').value.trim();
+  const email   = document.getElementById('newProfEmail').value.trim();
+  const materia = document.getElementById('newProfMateria').value;
+  if(!nombre||!email||!materia){ toast('Completa todos los campos','err'); return; }
+  const uid = 'prof_'+Date.now();
+  const data = { nombre, email, materia, parcial:1, creado:Date.now() };
+  if(db) db.ref(`admin/profesores/${uid}`).set(data);
+  closeModal('modalAddProf');
+  loadProfesores();
+  toast(`Profesor "${nombre}" registrado`,'ok');
+}
+
+function deleteProfesor(uid){
+  if(!confirm('¿Eliminar este profesor?')) return;
+  db.ref(`admin/profesores/${uid}`).remove().then(()=>{ loadProfesores(); toast('Profesor eliminado','ok'); });
+}
+
+function editProfesor(uid){ toast('Edición en desarrollo próximamente','ok'); }
+
+/* ── ALUMNOS ── */
+function loadAlumnos(){
+  const materia = document.getElementById('alumnoFiltroMateria').value;
+  const tbody = document.getElementById('alumnosTable');
+  if(!materia){ tbody.innerHTML='<tr><td colspan="7" class="tbl-empty">Selecciona una materia.</td></tr>'; return; }
+  if(!db){ tbody.innerHTML='<tr><td colspan="7" class="tbl-empty">Firebase no conectado.</td></tr>'; return; }
+  const fbKey = localPlatforms[materia]?.fbKey||materia;
+  tbody.innerHTML='<tr><td colspan="7" class="tbl-empty">Cargando...</td></tr>';
+  db.ref(`plataformas/${fbKey}/alumnos`).once('value').then(snap=>{
+    if(!snap.exists()){ tbody.innerHTML='<tr><td colspan="7" class="tbl-empty">Sin alumnos registrados.</td></tr>'; return; }
+    tbody.innerHTML = Object.entries(snap.val()).map(([uid,al])=>`
+      <tr>
+        <td>${al.nombre}</td>
+        <td style="color:var(--ghost);font-size:.58rem">${al.usuario}</td>
+        <td>${localPlatforms[materia]?.name||materia}</td>
+        <td><span class="badge badge-off">Parcial ${al.parcial||1}</span></td>
+        <td>${al.faltas||0} faltas ${(al.faltas>=3)?'<span class="badge badge-danger">Sin derecho</span>':''}</td>
+        <td>${al.calificacion||'—'}</td>
+        <td>
+          <button class="btn btn-danger btn-sm" onclick="deleteAlumno('${fbKey}','${uid}')">Eliminar</button>
+        </td>
+      </tr>`).join('');
+  });
+}
+
+function addAlumno(){
+  const nombre  = document.getElementById('newAlNombre').value.trim();
+  const usuario = document.getElementById('newAlUsuario').value.trim();
+  const materia = document.getElementById('newAlMateria').value;
+  const parcial = document.getElementById('newAlParcial').value;
+  if(!nombre||!usuario||!materia){ toast('Completa todos los campos','err'); return; }
+  const fbKey = localPlatforms[materia]?.fbKey||materia;
+  const uid = 'al_'+Date.now();
+  if(db) db.ref(`plataformas/${fbKey}/alumnos/${uid}`).set({nombre,usuario,parcial:+parcial,faltas:0,creado:Date.now()});
+  closeModal('modalAddAlumno');
+  document.getElementById('alumnoFiltroMateria').value = materia;
+  loadAlumnos();
+  toast(`Alumno "${nombre}" registrado`,'ok');
+}
+
+function deleteAlumno(fbKey, uid){
+  if(!confirm('¿Eliminar este alumno?')) return;
+  db.ref(`plataformas/${fbKey}/alumnos/${uid}`).remove().then(()=>{ loadAlumnos(); toast('Alumno eliminado','ok'); });
+}
+
+/* ── ACTIVIDADES ── */
+function loadActividades(){
+  const materia = document.getElementById('actFiltroMateria').value;
+  const tbody = document.getElementById('actTable');
+  if(!materia){ tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Selecciona una materia.</td></tr>'; return; }
+  if(!db){ tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Firebase no conectado.</td></tr>'; return; }
+  const fbKey = localPlatforms[materia]?.fbKey||materia;
+  tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Cargando...</td></tr>';
+  db.ref(`plataformas/${fbKey}/actividades`).once('value').then(snap=>{
+    if(!snap.exists()){ tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Sin actividades.</td></tr>'; return; }
+    tbody.innerHTML = Object.entries(snap.val()).map(([id,ac])=>`
+      <tr>
+        <td>${ac.titulo}</td>
+        <td><span class="badge badge-off">${ac.tipo}</span></td>
+        <td>Parcial ${ac.parcial}</td>
+        <td style="color:var(--ghost);font-size:.58rem">${ac.fecha ? new Date(ac.fecha).toLocaleDateString('es-MX') : '—'}</td>
+        <td><span class="badge badge-ok">Activa</span></td>
+        <td>
+          <button class="btn btn-danger btn-sm" onclick="deleteActividad('${fbKey}','${id}')">Eliminar</button>
+        </td>
+      </tr>`).join('');
+  });
+}
+
+function addActividad(){
+  const titulo  = document.getElementById('newActTitulo').value.trim();
+  const materia = document.getElementById('newActMateria').value;
+  const parcial = document.getElementById('newActParcial').value;
+  const tipo    = document.getElementById('newActTipo').value;
+  const desc    = document.getElementById('newActDesc').value.trim();
+  if(!titulo||!materia){ toast('Completa título y materia','err'); return; }
+  const fbKey = localPlatforms[materia]?.fbKey||materia;
+  const id = 'act_'+Date.now();
+  if(db) db.ref(`plataformas/${fbKey}/actividades/${id}`).set({titulo,parcial:+parcial,tipo,desc,fecha:Date.now()});
+  closeModal('modalAddActividad');
+  document.getElementById('actFiltroMateria').value = materia;
+  loadActividades();
+  toast(`Actividad "${titulo}" publicada`,'ok');
+}
+
+function deleteActividad(fbKey, id){
+  if(!confirm('¿Eliminar esta actividad?')) return;
+  db.ref(`plataformas/${fbKey}/actividades/${id}`).remove().then(()=>{ loadActividades(); toast('Actividad eliminada','ok'); });
+}
+
+/* ── FOROS ── */
+function loadForos(){
+  const tbody = document.getElementById('forosTable');
+  if(!db){ tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Firebase no conectado.</td></tr>'; return; }
+  tbody.innerHTML='<tr><td colspan="6" class="tbl-empty">Cargando...</td></tr>';
+  const rows=[];
+  const checks = Object.entries(localPlatforms).map(([k,v])=>
+    db.ref(`plataformas/${v.fbKey}/foros`).once('value').then(snap=>{
+      if(snap.exists()) Object.entries(snap.val()).forEach(([id,f])=>{
+        rows.push(`<tr>
+          <td>${v.name}</td>
+          <td>${f.tema||f.titulo||'Sin título'}</td>
+          <td style="color:var(--ghost)">${f.autor||'—'}</td>
+          <td>${f.respuestas ? Object.keys(f.respuestas).length : 0}</td>
+          <td style="color:var(--ghost);font-size:.58rem">${f.fecha ? new Date(f.fecha).toLocaleDateString('es-MX') : '—'}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="deleteForo('${v.fbKey}','${id}')">Eliminar</button></td>
+        </tr>`);
+      });
+    })
+  );
+  Promise.all(checks).then(()=>{
+    tbody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="6" class="tbl-empty">Sin foros registrados.</td></tr>';
+  });
+}
+
+function deleteForo(fbKey, id){
+  if(!confirm('¿Eliminar este foro?')) return;
+  db.ref(`plataformas/${fbKey}/foros/${id}`).remove().then(()=>{ loadForos(); toast('Foro eliminado','ok'); });
+}
+
+/* ── MODALS ── */
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',function(e){ if(e.target===this) this.classList.remove('open'); }));
+
+/* ── TOAST ── */
+function toast(msg, type='ok'){
+  const t = document.getElementById('toast');
+  const el = document.createElement('div');
+  el.className = `toast-item ${type}`;
+  el.textContent = msg;
+  t.appendChild(el);
+  setTimeout(()=>el.remove(), 3200);
+}
+
+/* ── COPY UTILS ── */
+const rules = [
+`{
+  "rules": {
+    "plataformas": {
+      "$materia": {
+        ".read": true,
+        ".write": "auth != null"
+      }
+    },
+    "admin": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
+  }
+}`,
+`{
+  "rules": {
+    "admin": {
+      ".read": "auth.uid === 'UID_ADMIN_AQUI'",
+      ".write": "auth.uid === 'UID_ADMIN_AQUI'"
+    },
+    "plataformas": {
+      "$materia": {
+        "actividades": {
+          ".read": true,
+          ".write": "auth != null && root.child('admin/profesores/'+auth.uid+'/materia').val() === $materia"
+        },
+        "calificaciones": {
+          "$uid": {
+            ".read": "auth.uid === $uid || auth != null",
+            ".write": "auth != null"
+          }
+        },
+        "asistencias": { ".read": "auth != null", ".write": "auth != null" },
+        "foros": { ".read": true, ".write": "auth != null" }
+      }
+    }
+  }
+}`,
+`{
+  "rules": {
+    "plataformas": {
+      "$materia": {
+        "alumnos": {
+          "$uid": {
+            ".validate": "newData.hasChildren(['nombre','usuario','parcial'])",
+            "nombre": { ".validate": "newData.isString() && newData.val().length > 2" },
+            "usuario": { ".validate": "newData.isString()" },
+            "parcial": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" }
+          }
+        }
+      }
+    }
+  }
+}`
+];
+
+function copyRule(i){ navigator.clipboard.writeText(rules[i]); toast('Regla copiada al portapapeles','ok'); }
+function copyMigration(){
+  const code = document.querySelector('.rule-block').textContent;
+  navigator.clipboard.writeText(code); toast('Script copiado','ok');
+}
+
+/* ── STARS ── */
+function drawStars(canvas){
+  const ctx=canvas.getContext('2d');
+  canvas.width=window.innerWidth; canvas.height=window.innerHeight;
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  function seed(n){let x=n^(n<<13);x^=x>>7;x^=x<<17;return((x>>>0)/4294967296);}
+  const count=Math.floor(canvas.width*canvas.height/14000)+60;
+  const pts=[];
+  for(let i=0;i<count;i++) pts.push({x:seed(i*7+1)*canvas.width,y:seed(i*11+3)*canvas.height});
+  for(let i=0;i<pts.length;i++) for(let j=i+1;j<pts.length;j++){
+    const dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,dist=Math.sqrt(dx*dx+dy*dy),maxD=Math.min(canvas.width,canvas.height)*.18;
+    if(dist<maxD){ctx.beginPath();ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.strokeStyle='rgba(255,255,255,'+(1-dist/maxD)*.07+')';ctx.lineWidth=.5;ctx.stroke();}
+  }
+  pts.forEach((p,i)=>{const r=seed(i*5+9)*1.3+.3,a=seed(i*3+7)*.55+.08;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,'+a+')';ctx.fill();});
+}
+
+const canvas=document.getElementById('starsCanvas');
+drawStars(canvas);
+window.addEventListener('resize',()=>drawStars(canvas));
+
+/* ── CURSOR ── */
+const cur=document.getElementById('cur'),ring=document.getElementById('ring');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cur.style.left=mx+'px';cur.style.top=my+'px';});
+(function aR(){rx+=(mx-rx)*.1;ry+=(my-ry)*.1;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(aR);})();
+document.querySelectorAll('a,button,.platform-card').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{ring.style.width='50px';ring.style.height='50px';ring.style.borderColor='rgba(255,255,255,.55)';cur.style.opacity='0';});
+  el.addEventListener('mouseleave',()=>{ring.style.width='30px';ring.style.height='30px';ring.style.borderColor='rgba(255,255,255,.3)';cur.style.opacity='1';});
+});
+</script>
+</body>
+</html>

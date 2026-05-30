@@ -735,7 +735,7 @@ const PLATFORMS = {
    WORKER CONFIG
 ═══════════════════════════════════════════ */
 const WORKER_URL   = 'https://milestones-auth.ulisesmf-inefable.workers.dev';
-const ADMIN_SECRET = 'blackai-masterpage-666-knowledge-2024';
+const ADMIN_SECRET = 'blackai-masterpage-666-knowledge';
 
 async function workerCall(action, payload){
   const resp = await fetch(WORKER_URL, {
@@ -784,9 +784,10 @@ function doLogout(){
   document.getElementById('app').classList.remove('active');
 }
 
-if(auth){
-  auth.onAuthStateChanged(u => { if(u) showApp(u.email); });
-}
+// Cerrar sesión automáticamente al cargar la página (mayor seguridad)
+window.addEventListener('load', () => {
+  if(auth) auth.signOut();
+});
 
 /* ── NAVIGATION ── */
 function nav(panel, el){

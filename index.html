@@ -664,10 +664,14 @@ Object.entries(mapping).forEach(async ([src, dst]) => {
         <option value="3">Final</option>
       </select>
     </div>
+    <div class="form-row"><label class="form-label">Contraseña inicial</label>
+      <input class="form-input" id="newAlPassword" type="password" placeholder="Mínimo 6 caracteres">
+    </div>
     <div class="form-actions">
       <button class="btn btn-white" onclick="addAlumno()">Registrar Alumno</button>
       <button class="btn btn-ghost" onclick="closeModal('modalAddAlumno')">Cancelar</button>
     </div>
+    <p class="form-hint">El login del alumno será: <strong>usuario@materia.blackia</strong></p>
   </div>
 </div>
 
@@ -726,6 +730,21 @@ const PLATFORMS = {
   informatica2v2:{ name:'Inf. II v2',     fbKey:'informatica2v2',desc:'Versión 2 de Informática II' },
   pedagogia:     { name:'Pedagogía',      fbKey:'pedagogia',     desc:'Plataforma de pedagogía con EVA' },
 };
+
+/* ═══════════════════════════════════════════
+   WORKER CONFIG
+═══════════════════════════════════════════ */
+const WORKER_URL   = 'https://milestones-auth.ulisesmf-inefable.workers.dev';
+const ADMIN_SECRET = 'blackai-masterpage-666-knowledge-2024';
+
+async function workerCall(action, payload){
+  const resp = await fetch(WORKER_URL, {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json', 'X-Admin-Secret': ADMIN_SECRET },
+    body: JSON.stringify({ action, ...payload })
+  });
+  return resp.json();
+}
 
 let db, auth, currentUser;
 let localPlatforms = {...PLATFORMS};
@@ -940,25 +959,67 @@ function loadProfesores(){
   });
 }
 
-function addProfesor(){
+async function addProfesor(){
   const nombre  = document.getElementById('newProfName').value.trim();
   const email   = document.getElementById('newProfEmail').value.trim();
   const materia = document.getElementById('newProfMateria').value;
-  if(!nombre||!email||!materia){ toast('Completa todos los campos','err'); return; }
-  const uid = 'prof_'+Date.now();
-  const data = { nombre, email, materia, parcial:1, creado:Date.now() };
-  if(db) db.ref(`admin/profesores/${uid}`).set(data);
-  closeModal('modalAddProf');
-  loadProfesores();
-  toast(`Profesor "${nombre}" registrado`,'ok');
+  const pass    = document.getElementById('newProfPass').value;
+  if(!nombre||!email||!materia||!pass){ toast('Completa todos los campos','err'); return; }
+  if(pass.length < 6){ toast('Contraseña mínimo 6 caracteres','err'); return; }
+
+  toast('Creando cuenta...','ok');
+  try {
+    // 1. Crear en Firebase Auth via Worker
+    const res = await workerCall('create', { email, password: pass, displayName: nombre });
+    if(!res.ok) throw new Error(res.error);
+
+    // 2. Guardar perfil en Realtime DB con el UID real de Auth
+    const data = { nombre, email, materia, parcial:1, authUid: res.uid, creado:Date.now() };
+    await db.ref(`admin/profesores/${res.uid}`).set(data);
+
+    closeModal('modalAddProf');
+    // Limpiar campos
+    ['newProfName','newProfEmail','newProfPass'].forEach(id=>document.getElementById(id).value='');
+    loadProfesores();
+    toast(`Profesor "${nombre}" creado — puede iniciar sesión con ${email}`,'ok');
+  } catch(e){
+    toast(`Error: ${e.message}`,'err');
+  }
 }
 
-function deleteProfesor(uid){
-  if(!confirm('¿Eliminar este profesor?')) return;
-  db.ref(`admin/profesores/${uid}`).remove().then(()=>{ loadProfesores(); toast('Profesor eliminado','ok'); });
+async function deleteProfesor(uid){
+  if(!confirm('¿Eliminar este profesor? Se eliminará su cuenta de acceso.')) return;
+  try {
+    // 1. Eliminar de Firebase Auth via Worker
+    const res = await workerCall('delete', { uid });
+    if(!res.ok) throw new Error(res.error);
+    // 2. Eliminar de Realtime DB
+    await db.ref(`admin/profesores/${uid}`).remove();
+    loadProfesores();
+    toast('Profesor eliminado','ok');
+  } catch(e){
+    // Si el error es que el usuario no existe en Auth, eliminar solo de DB
+    await db.ref(`admin/profesores/${uid}`).remove();
+    loadProfesores();
+    toast('Profesor eliminado de la base de datos','ok');
+  }
 }
 
-function editProfesor(uid){ toast('Edición en desarrollo próximamente','ok'); }
+async function editProfesor(uid){
+  const snap = await db.ref(`admin/profesores/${uid}`).once('value');
+  if(!snap.exists()){ toast('Profesor no encontrado','err'); return; }
+  const p = snap.val();
+  const newPass = prompt(`Nueva contraseña para ${p.nombre} (mín. 6 caracteres):`);
+  if(!newPass) return;
+  if(newPass.length < 6){ toast('Contraseña muy corta','err'); return; }
+  try {
+    const res = await workerCall('updatePassword', { uid, newPassword: newPass });
+    if(!res.ok) throw new Error(res.error);
+    toast(`Contraseña de "${p.nombre}" actualizada`,'ok');
+  } catch(e){
+    toast(`Error: ${e.message}`,'err');
+  }
+}
 
 /* ── ALUMNOS ── */
 function loadAlumnos(){
@@ -985,24 +1046,54 @@ function loadAlumnos(){
   });
 }
 
-function addAlumno(){
-  const nombre  = document.getElementById('newAlNombre').value.trim();
-  const usuario = document.getElementById('newAlUsuario').value.trim();
-  const materia = document.getElementById('newAlMateria').value;
-  const parcial = document.getElementById('newAlParcial').value;
-  if(!nombre||!usuario||!materia){ toast('Completa todos los campos','err'); return; }
-  const fbKey = localPlatforms[materia]?.fbKey||materia;
-  const uid = 'al_'+Date.now();
-  if(db) db.ref(`plataformas/${fbKey}/alumnos/${uid}`).set({nombre,usuario,parcial:+parcial,faltas:0,creado:Date.now()});
-  closeModal('modalAddAlumno');
-  document.getElementById('alumnoFiltroMateria').value = materia;
-  loadAlumnos();
-  toast(`Alumno "${nombre}" registrado`,'ok');
+async function addAlumno(){
+  const nombre   = document.getElementById('newAlNombre').value.trim();
+  const usuario  = document.getElementById('newAlUsuario').value.trim();
+  const materia  = document.getElementById('newAlMateria').value;
+  const parcial  = document.getElementById('newAlParcial').value;
+  const password = document.getElementById('newAlPassword').value;
+  if(!nombre||!usuario||!materia||!password){ toast('Completa todos los campos','err'); return; }
+  if(password.length < 6){ toast('Contraseña mínimo 6 caracteres','err'); return; }
+
+  // Generar email interno: usuario@materia.blackia
+  const email = `${usuario}@${materia}.blackia`;
+
+  toast('Registrando alumno...','ok');
+  try {
+    // 1. Crear en Firebase Auth via Worker
+    const res = await workerCall('create', { email, password, displayName: nombre });
+    if(!res.ok) throw new Error(res.error);
+
+    // 2. Guardar en Realtime DB con el UID real de Auth
+    const fbKey = localPlatforms[materia]?.fbKey||materia;
+    await db.ref(`plataformas/${fbKey}/alumnos/${res.uid}`).set({
+      nombre, usuario, email, parcial:+parcial,
+      faltas:0, authUid: res.uid, creado:Date.now()
+    });
+
+    closeModal('modalAddAlumno');
+    ['newAlNombre','newAlUsuario','newAlPassword'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('alumnoFiltroMateria').value = materia;
+    loadAlumnos();
+    toast(`Alumno "${nombre}" registrado — login: ${email}`,'ok');
+  } catch(e){
+    toast(`Error: ${e.message}`,'err');
+  }
 }
 
-function deleteAlumno(fbKey, uid){
-  if(!confirm('¿Eliminar este alumno?')) return;
-  db.ref(`plataformas/${fbKey}/alumnos/${uid}`).remove().then(()=>{ loadAlumnos(); toast('Alumno eliminado','ok'); });
+async function deleteAlumno(fbKey, uid){
+  if(!confirm('¿Eliminar este alumno? Se eliminará su acceso.')) return;
+  try {
+    const res = await workerCall('delete', { uid });
+    if(!res.ok) throw new Error(res.error);
+    await db.ref(`plataformas/${fbKey}/alumnos/${uid}`).remove();
+    loadAlumnos();
+    toast('Alumno eliminado','ok');
+  } catch(e){
+    await db.ref(`plataformas/${fbKey}/alumnos/${uid}`).remove();
+    loadAlumnos();
+    toast('Alumno eliminado de la base de datos','ok');
+  }
 }
 
 /* ── ACTIVIDADES ── */
